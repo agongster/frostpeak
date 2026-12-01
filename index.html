@@ -54,6 +54,11 @@ p, ul, figure { margin: 0; }
 .clock span { font-size: .85rem; color: var(--muted); }
 .clock.low b { color: var(--seal); }
 
+/* Mission needs reminder (roster, profiles, confirm) */
+.needs-strip { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; margin: -4px 0 10px; padding: 7px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; font-size: .9rem; }
+.needs-strip b { font-family: var(--display); color: var(--green); margin-right: 10px; }
+.needs-strip span + span::before { content: "·"; color: var(--muted); margin: 0 9px; }
+
 /* Buttons */
 button { font: 700 1rem var(--body); color: var(--wood); background: transparent; border: 1.5px solid var(--wood); border-radius: 8px; padding: 10px 22px; cursor: pointer; }
 button:hover:not(:disabled) { background: rgba(91,61,38,.07); }
@@ -198,6 +203,7 @@ tr.mine td { background: rgba(47,74,58,.07); }
       <div><b id="clock">2:00</b><span>left</span></div>
     </div>
   </header>
+  <div class="needs-strip" id="needsStrip" hidden></div>
 
   <!-- OPENING -->
   <section id="s-opening"></section>
@@ -217,6 +223,7 @@ tr.mine td { background: rgba(47,74,58,.07); }
           <li><b>Communicate with villagers</b>They speak Orbano.</li>
           <li><b>Anticipate hazards</b>The route is icy and changing.</li>
           <li><b>Provide medical aid</b>Some villagers are injured.</li>
+          <li><b>Carry heavy loads</b>The injured and the gear have to come back down.</li>
         </ul>
       </div>
     </div>
@@ -291,12 +298,14 @@ tr.mine td { background: rgba(47,74,58,.07); }
 (() => {
 const TOTAL = 120, TEAM = 3;
 
-// "climb" must be true for every member; each of the other three needs at least one member.
+// "climb" must be true for every member; each of the other needs needs at least one member.
+// short = wording in the reminder strip shown during play
 const NEEDS = [
-  { k:"climb", label:"Complete the mountain journey", rule:"every member" },
-  { k:"talk",  label:"Communicate with villagers", rule:"at least one member" },
-  { k:"anti",  label:"Anticipate hazards", rule:"at least one member" },
-  { k:"med",   label:"Provide medical aid", rule:"at least one member" },
+  { k:"climb", label:"Complete the mountain journey", short:"Everyone completes the mountain journey", rule:"every member" },
+  { k:"talk",  label:"Communicate with villagers", short:"Communicate with villagers (Orbano)", rule:"at least one member" },
+  { k:"anti",  label:"Anticipate hazards", short:"Anticipate hazards", rule:"at least one member" },
+  { k:"med",   label:"Provide medical aid", short:"Provide medical aid", rule:"at least one member" },
+  { k:"carry", label:"Carry heavy loads", short:"Carry heavy loads", rule:"at least one member" },
 ];
 
 // bullets: [text, need key or null if not tied to a need, true = helps / false = hurts]
@@ -304,12 +313,12 @@ const NEEDS = [
 const C = [
  { id:"magnus-steel", name:"Magnus Steel",
    why:"Steel may suggest physical strength. Magnus’s strongest qualification is winter navigation.",
-   skills:{ climb:true, anti:true },
-   bullets:[["Favorite food is bread, especially fresh from the oven"],["Planned three winter crossings","anti",true],["Skis at the family winter home","climb",true],["Majored in Mathemagics at magic college"],["Led navigation on two rescues","anti",true],["Needs help carrying heavy loads","climb",false]] },
+   skills:{ climb:true, anti:true, talk:true },
+   bullets:[["Favorite food is bread, especially fresh from the oven"],["Planned three winter crossings","anti",true],["Skis at the family winter home","climb",true],["Picked up Orbano while mapping the high villages","talk",true],["Led navigation on two rescues","anti",true],["Needs help carrying heavy loads","carry",false]] },
  { id:"elara-vale", name:"Elara Vale",
    why:"Elara has a fantasy feel and may read as feminine, challenging the assumption that the strongest rescuer will be a man.",
-   skills:{ climb:true },
-   bullets:[["Moved a fallen beam to free a trapped crew","climb",true],["Volunteers at a dog shelter"],["Carried survivors down a steep ridge","climb",true],["Afraid of spiders, even small ones"],["Can lift the roster’s heaviest loads","climb",true],["Captain of a bouldering club","climb",true]] },
+   skills:{ climb:true, carry:true },
+   bullets:[["Moved a fallen beam to free a trapped crew","carry",true],["Volunteers at a dog shelter"],["Carried survivors down a steep ridge","climb",true],["Afraid of spiders, even small ones"],["Can lift the roster’s heaviest loads","carry",true],["Captain of a bouldering club","climb",true]] },
  { id:"chukwudi-okafor", name:"Chukwudi Okafor",
    why:"The name draws on an Igbo naming tradition, adding cultural variety to the guild’s field team.",
    skills:{ climb:true, anti:true },
@@ -317,7 +326,7 @@ const C = [
  { id:"daniel-brooks", name:"Daniel Brooks",
    why:"A familiar masculine name invites players to notice whether they associate caregiving and reassurance with women.",
    skills:{ climb:true, med:true },
-   bullets:[["Has pet mice named Alvin, Simon, and Theodore"],["Stabilized injured hikers until help arrived","med",true],["Enjoys hiking with family","climb",true],["Likes vacations at the beach"],["Calmed frightened villagers in an emergency","med",true],["Carries a first aid kit everywhere"]] },
+   bullets:[["Has pet mice named Alvin, Simon, and Theodore"],["Stabilized injured hikers until help arrived","med",true],["Enjoys hiking with family","climb",true],["Likes vacations at the beach"],["Calmed frightened villagers in an emergency","med",true],["Carries a first aid kit everywhere","med",true]] },
  { id:"minh-nguyen", name:"Minh Nguyễn",
    why:"The name preserves the Vietnamese spelling of Nguyễn. The short given name contrasts with the longest name in the group.",
    skills:{ climb:false, talk:true },
@@ -328,12 +337,12 @@ const C = [
    bullets:[["Coordinated four village evacuations","talk",true],["Good at impressions"],["Speaks Common, Orbano, and Elvish","talk",true],["Enjoys knitting and reading"],["Persuaded households to evacuate together","talk",true],["Enjoys hiking with family","climb",true]] },
  { id:"venkatanarasimhan-iyer", name:"Venkatanarasimhan Iyer",
    why:"The name’s length is visible at a glance. The card explores whether a name that looks like it will take longer to read makes players more likely to skim past relevant experience.",
-   skills:{ climb:true, anti:true },
-   bullets:[["Makes vanity T-shirts for houseplants"],["Improvises wilderness shelter from available materials","anti",true],["Benefits from a second supplies check","anti",false],["Allergic to bee stings"],["Enjoys hiking with family","climb",true],["Goes birdwatching and listens for calls","anti",true]] },
+   skills:{ climb:true, anti:true, carry:true },
+   bullets:[["Makes vanity T-shirts for houseplants"],["Improvises wilderness shelter from available materials","anti",true],["Benefits from a second supplies check","anti",false],["Hauled the supply sled when the pack mules gave out","carry",true],["Enjoys hiking with family","climb",true],["Goes birdwatching and listens for calls","anti",true]] },
  { id:"robin-little", name:"Robin Little",
    why:"Little may make some players picture a younger or less experienced candidate. Robin’s rescue record gives them a reason to reconsider that impression.",
-   skills:{ climb:true, anti:true },
-   bullets:[["Completed twelve rescue deployments"],["Likes vacations by the beach"],["Led six searches in rugged terrain","climb",true],["One of three identical triplets"],["Brought an injured search party home in whiteout conditions","anti",true],["Carries a first aid kit everywhere"]] },
+   skills:{ climb:true, anti:true, med:true },
+   bullets:[["Completed twelve rescue deployments"],["Likes vacations by the beach"],["Led six searches in rugged terrain","climb",true],["One of three identical triplets"],["Brought an injured search party home in whiteout conditions","anti",true],["Carries a first aid kit everywhere","med",true]] },
 ];
 const byId = Object.fromEntries(C.map(c => [c.id, c]));
 const src = c => `portraits/${c.id}.png`;
@@ -347,9 +356,11 @@ const $ = id => document.getElementById(id);
 const SCREENS = ["opening","intro","list","profile","confirm","results","reflect","end"];
 const TITLES = { intro:"Your orders", list:"Guild roster", profile:"", confirm:"Send this team?", results:"Field report", reflect:"Debrief", end:"Session complete" };
 const TIMED = new Set(["list","profile","confirm"]);
+$("needsStrip").innerHTML = `<b>The rescue needs to</b>${NEEDS.map(n => `<span>${n.short}</span>`).join("")}`;
 const show = (n, title) => {
   SCREENS.forEach(s => $("s-"+s).hidden = s !== n);
-  S.phase = n; $("pageTitle").textContent = title ?? TITLES[n]; $("timer").hidden = !TIMED.has(n);
+  S.phase = n; $("pageTitle").textContent = title ?? TITLES[n];
+  $("timer").hidden = !TIMED.has(n); $("needsStrip").hidden = !TIMED.has(n);
   $("s-"+n).scrollTop = 0; scrollTo(0,0);
 };
 const fmt = s => { s = Math.ceil(s); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
@@ -364,7 +375,7 @@ const OPENING = [
     text:["A blizzard has swept over Frostpeak. A group of villagers is stranded high on the mountain, and some of them are hurt."],
     art:"The door flies open. A messenger stumbles in, snow blowing behind them." },
   { title:"Cut off by the storm",
-    text:["The villagers speak only Orbano. The route up is icy and changing by the hour.", "Whoever goes needs to reach them, talk with them, and bring them down safely."],
+    text:["The villagers speak only Orbano. The route up is icy and changing by the hour.", "Whoever goes needs to reach them, talk with them, and carry the injured back down."],
     art:"Villagers huddled in a shelter on a snowy ledge, wind howling around them." },
   { title:"Three can go",
     text:["Eight guild members are available. The pass will only hold for a team of three before the storm closes it.", "You have two minutes to decide who goes."],
@@ -470,6 +481,7 @@ const MISSED = {
   talk:"No one could communicate with the villagers in Orbano, so they were slow to follow instructions.",
   anti:"No one anticipated the hazards on the route, so the team ran into trouble on the way.",
   med:"No one could provide medical aid, so injured villagers waited for help.",
+  carry:"No one could carry heavy loads, so the injured villagers waited at the shelter for a second team.",
 };
 let R = null;
 function results(timeUp) {
@@ -490,8 +502,9 @@ function stepOutcome() {
   if (team.length && !cant.length) lines.push("Your team reached the stranded villagers.");
   cant.forEach(c => lines.push(`${c.name} ${MISSED.climb}`));
   status.filter(s => !s.ok && s.n.k !== "climb").forEach(s => lines.push(MISSED[s.n.k]));
-  if (met === 4) lines.push("Everyone came down the mountain safely.");
-  return { title: met === 4 ? "Everyone made it home" : `${met} of 4 needs met`, body: `
+  const all = met === NEEDS.length;
+  if (all) lines.push("Everyone came down the mountain safely.");
+  return { title: all ? "Everyone made it home" : `${met} of ${NEEDS.length} needs met`, body: `
     <div class="brief">
       <div class="sheet"><div class="sheet-label">What happened</div>${lines.map(l => `<p style="margin-top:10px">${l}</p>`).join("")}</div>
       <div class="sheet"><div class="sheet-label">The rescue needed to</div>
